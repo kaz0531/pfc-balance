@@ -63,7 +63,24 @@ dialog .btns button{flex:1;border-radius:12px;padding:13px;font-size:16px;font-w
 .save{border:none;background:#1a9e4b;color:#fff}
 .cancel{border:1px solid #cfd8d2;background:#fff}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:rgba(20,20,40,.95);color:#fff;border:1px solid #44446e;border-radius:999px;padding:10px 20px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:50;max-width:92vw;text-align:center}
-.toast.show{opacity:1}</style>
+.toast.show{opacity:1}
+.food-search{border:1px solid #cfd8d2;border-radius:12px;padding:13px;width:100%}
+.food-list{display:flex;flex-wrap:wrap;gap:8px;max-height:220px;overflow-y:auto;-webkit-overflow-scrolling:touch;margin:12px 0;padding:2px}
+.food-list button{border:1px solid #d7e2db;background:#f4f8f5;color:#1c2420;border-radius:999px;padding:9px 13px;font-size:15px}
+.food-list button.sel{border-color:#1a9e4b;background:#1a9e4b;color:#fff;font-weight:800}
+.food-none{color:#8a968f;font-size:14px;padding:8px 2px}
+.gram-row{display:flex;gap:10px;align-items:center}
+.gram-row input{flex:1;min-width:0;border:1px solid #cfd8d2;border-radius:12px;padding:13px}
+.gram-row span{font-weight:800;color:#5c6a62}
+.gram-quick{display:flex;gap:8px;margin:10px 0}
+.gram-quick button{flex:1;border:1px solid #bfe3cc;background:#eefaf2;color:#146c36;border-radius:10px;padding:9px 4px;font-size:14px;font-weight:700}
+.calc-box{background:#eefaf2;border-radius:14px;padding:14px;margin:12px 0;font-size:15px}
+.calc-box .big{font-size:22px;font-weight:900}
+.calc-box .sub{color:#5c6a62;font-size:13px;margin-top:4px}
+#food-add{width:100%}
+#food-add:disabled{background:#b9c6be}
+.note{color:#8a968f;font-size:12px;margin:10px 0 0}
+</style>
 </head>
 <body>
 <div id="app">
@@ -88,6 +105,25 @@ dialog .btns button{flex:1;border-radius:12px;padding:13px;font-size:16px;font-w
           <div class="pie" id="pie"></div>
           <div class="legend" id="legend"></div>
         </div>
+      </div>
+      <div class="pcard" id="food-card">
+        <div class="label">食材から自動計算</div>
+        <p class="en" style="margin:4px 0 12px">食材を選んでグラム数を入れると、PFCとカロリーを計算します</p>
+        <input class="food-search" id="food-search" type="search" placeholder="食材名で検索（例：鶏むね、卵、ごはん）" autocomplete="off">
+        <div class="food-list" id="food-list"></div>
+        <div class="gram-row">
+          <input id="food-grams" type="number" inputmode="decimal" min="0" step="1" value="100" aria-label="グラム数">
+          <span>g</span>
+        </div>
+        <div class="gram-quick" id="gram-quick">
+          <button type="button" data-g="50">50g</button>
+          <button type="button" data-g="100">100g</button>
+          <button type="button" data-g="150">150g</button>
+          <button type="button" data-g="200">200g</button>
+        </div>
+        <div class="calc-box" id="food-calc">食材を選んでください</div>
+        <button class="add-btn" id="food-add" type="button" disabled>計算した分を追加する</button>
+        <p class="note">※ 数値は食品成分表をもとにした概算です。商品や調理法によって変わります。</p>
       </div>
       <div class="pcard">
         <div class="label">よく食べるもの</div>
@@ -214,8 +250,8 @@ document.getElementById('add-form').onsubmit=function(e){
   document.getElementById('f-p').value=0;document.getElementById('f-f').value=0;document.getElementById('f-c').value=0;
 };
 document.getElementById('scroll-add').onclick=function(){
-  document.getElementById('add-card').scrollIntoView({behavior:'smooth'});
-  setTimeout(function(){document.getElementById('f-name').focus()},400);
+  document.getElementById('food-card').scrollIntoView({behavior:'smooth'});
+  setTimeout(function(){document.getElementById('food-search').focus()},400);
 };
 var dlg=document.getElementById('goal-dialog');
 document.getElementById('open-goal').onclick=function(){
@@ -229,6 +265,136 @@ document.getElementById('goal-save').onclick=function(){
   goals={p:Number(document.getElementById('g-p').value)||100,f:Number(document.getElementById('g-f').value)||50,c:Number(document.getElementById('g-c').value)||200};
   save('pfc-goals-v1',goals);dlg.close();renderPfc();toast('目標を保存しました');
 };
+/* 食材データベース: 100gあたり P/F/C（食品成分表の概算） d=よく使う量(g) a=検索用よみ */
+var FOODS=[
+ {n:'鶏むね肉（皮なし）',a:'とりむね むねにく チキン',p:23.3,f:1.9,c:0,d:100},
+ {n:'鶏もも肉（皮なし）',a:'とりもも ももにく',p:18.8,f:3.9,c:0,d:100},
+ {n:'ささみ',a:'とりささみ',p:23.0,f:0.8,c:0,d:50},
+ {n:'サラダチキン',a:'さらだちきん',p:22.0,f:1.0,c:1.0,d:110},
+ {n:'豚ヒレ肉',a:'ぶたひれ ひれにく',p:22.2,f:1.9,c:0.3,d:100},
+ {n:'豚ロース肉',a:'ぶたろーす',p:19.3,f:19.2,c:0.2,d:100},
+ {n:'豚バラ肉',a:'ぶたばら',p:14.4,f:34.6,c:0.1,d:100},
+ {n:'牛もも肉（赤身）',a:'ぎゅうもも あかみ 牛肉',p:21.3,f:9.6,c:0.5,d:100},
+ {n:'牛バラ肉',a:'ぎゅうばら 牛肉',p:14.4,f:32.9,c:0.2,d:100},
+ {n:'合挽き肉',a:'あいびき ひきにく',p:17.1,f:15.1,c:0,d:100},
+ {n:'ハム',a:'はむ',p:16.5,f:14.6,c:1.5,d:20},
+ {n:'ベーコン',a:'べーこん',p:12.9,f:39.1,c:0.3,d:20},
+ {n:'ウインナー',a:'ういんなー ソーセージ',p:13.2,f:28.5,c:3.0,d:40},
+ {n:'唐揚げ',a:'からあげ',p:16.0,f:12.0,c:8.0,d:100},
+ {n:'卵',a:'たまご',p:12.2,f:10.2,c:0.4,d:50},
+ {n:'納豆',a:'なっとう',p:16.5,f:10.0,c:12.1,d:45},
+ {n:'木綿豆腐',a:'とうふ もめん',p:7.0,f:4.9,c:1.5,d:150},
+ {n:'絹ごし豆腐',a:'とうふ きぬ',p:5.3,f:3.5,c:2.0,d:150},
+ {n:'厚揚げ',a:'あつあげ',p:10.7,f:11.3,c:0.4,d:100},
+ {n:'油揚げ',a:'あぶらあげ',p:23.4,f:33.1,c:1.4,d:30},
+ {n:'枝豆',a:'えだまめ',p:11.5,f:6.1,c:8.8,d:50},
+ {n:'大豆（水煮）',a:'だいず',p:14.8,f:9.8,c:9.7,d:50},
+ {n:'牛乳',a:'ぎゅうにゅう ミルク',p:3.3,f:3.8,c:4.8,d:200},
+ {n:'豆乳（無調整）',a:'とうにゅう',p:3.6,f:2.0,c:3.1,d:200},
+ {n:'ヨーグルト（無糖）',a:'よーぐると',p:3.6,f:3.0,c:4.9,d:100},
+ {n:'ギリシャヨーグルト',a:'ぎりしゃよーぐると',p:10.0,f:0.4,c:3.6,d:100},
+ {n:'チーズ',a:'ちーず',p:22.7,f:26.0,c:1.3,d:20},
+ {n:'プロテイン（粉）',a:'ぷろていん ホエイ',p:75.0,f:5.0,c:10.0,d:30},
+ {n:'プロテインバー',a:'ぷろていんばー',p:30.0,f:12.0,c:40.0,d:45},
+ {n:'ごはん（白米）',a:'ごはん こめ ライス',p:2.5,f:0.3,c:37.1,d:150},
+ {n:'玄米ごはん',a:'げんまい ごはん',p:2.8,f:1.0,c:35.6,d:150},
+ {n:'おにぎり',a:'おにぎり',p:3.0,f:0.5,c:35.0,d:110},
+ {n:'食パン',a:'しょくぱん パン',p:9.0,f:4.4,c:46.7,d:60},
+ {n:'うどん（ゆで）',a:'うどん',p:2.6,f:0.4,c:21.6,d:250},
+ {n:'そば（ゆで）',a:'そば',p:4.8,f:1.0,c:26.0,d:170},
+ {n:'パスタ（乾麺）',a:'ぱすた スパゲッティ',p:13.0,f:1.8,c:72.2,d:100},
+ {n:'パスタ（ゆで）',a:'ぱすた スパゲッティ',p:5.2,f:0.9,c:26.9,d:200},
+ {n:'中華麺（ゆで）',a:'らーめん ちゅうかめん',p:4.9,f:1.4,c:29.2,d:170},
+ {n:'餅',a:'もち',p:4.2,f:0.8,c:50.3,d:50},
+ {n:'オートミール',a:'おーとみーる',p:13.7,f:5.7,c:69.1,d:30},
+ {n:'さつまいも',a:'さつまいも',p:1.2,f:0.2,c:31.9,d:100},
+ {n:'じゃがいも',a:'じゃがいも',p:1.6,f:0.1,c:17.6,d:100},
+ {n:'鮭',a:'さけ しゃけ サーモン',p:22.3,f:4.1,c:0.1,d:80},
+ {n:'サバ',a:'さば',p:20.6,f:16.8,c:0.3,d:80},
+ {n:'ブリ',a:'ぶり',p:21.4,f:17.6,c:0,d:80},
+ {n:'まぐろ（赤身）',a:'まぐろ あかみ',p:26.4,f:1.4,c:0.1,d:80},
+ {n:'ツナ（水煮缶）',a:'つな',p:16.0,f:0.7,c:0.1,d:70},
+ {n:'エビ',a:'えび',p:19.6,f:0.6,c:0.3,d:50},
+ {n:'イカ',a:'いか',p:18.1,f:1.2,c:0.2,d:50},
+ {n:'ちくわ',a:'ちくわ',p:12.2,f:2.0,c:13.5,d:30},
+ {n:'かまぼこ',a:'かまぼこ',p:12.0,f:0.9,c:7.2,d:50},
+ {n:'はんぺん',a:'はんぺん',p:9.9,f:1.1,c:11.4,d:60},
+ {n:'ブロッコリー',a:'ぶろっこりー',p:4.3,f:0.5,c:5.2,d:50},
+ {n:'キャベツ',a:'きゃべつ',p:1.3,f:0.2,c:5.2,d:50},
+ {n:'レタス',a:'れたす',p:0.6,f:0.2,c:2.8,d:50},
+ {n:'トマト',a:'とまと',p:0.7,f:0.1,c:4.7,d:100},
+ {n:'きゅうり',a:'きゅうり',p:1.0,f:0.1,c:3.0,d:50},
+ {n:'ほうれん草',a:'ほうれんそう',p:2.2,f:0.4,c:3.1,d:50},
+ {n:'にんじん',a:'にんじん',p:0.7,f:0.2,c:9.3,d:50},
+ {n:'玉ねぎ',a:'たまねぎ',p:1.0,f:0.1,c:8.8,d:50},
+ {n:'もやし',a:'もやし',p:1.7,f:0.1,c:2.6,d:100},
+ {n:'大根',a:'だいこん',p:0.4,f:0.1,c:4.1,d:50},
+ {n:'なす',a:'なす',p:1.1,f:0.1,c:5.1,d:80},
+ {n:'ピーマン',a:'ぴーまん',p:0.9,f:0.2,c:5.1,d:30},
+ {n:'しめじ',a:'しめじ きのこ',p:2.2,f:0.5,c:5.4,d:50},
+ {n:'えのき',a:'えのき きのこ',p:2.3,f:0.2,c:7.6,d:50},
+ {n:'とうもろこし',a:'とうもろこし コーン',p:3.6,f:1.7,c:16.8,d:100},
+ {n:'アボカド',a:'あぼかど',p:2.5,f:17.5,c:6.2,d:70},
+ {n:'キムチ',a:'きむち',p:1.6,f:0.5,c:5.2,d:30},
+ {n:'バナナ',a:'ばなな',p:1.1,f:0.2,c:22.5,d:100},
+ {n:'りんご',a:'りんご',p:0.3,f:0.1,c:14.6,d:150},
+ {n:'みかん',a:'みかん',p:0.7,f:0.1,c:11.9,d:80},
+ {n:'キウイ',a:'きうい',p:1.4,f:0.2,c:13.5,d:80},
+ {n:'アーモンド',a:'あーもんど ナッツ',p:19.6,f:51.8,c:20.9,d:10},
+ {n:'くるみ',a:'くるみ ナッツ',p:14.6,f:68.8,c:11.7,d:10},
+ {n:'味噌',a:'みそ',p:12.5,f:6.0,c:21.9,d:18},
+ {n:'マヨネーズ',a:'まよねーず',p:1.3,f:71.7,c:4.5,d:12},
+ {n:'オリーブオイル',a:'おりーぶおいる 油',p:0,f:100.0,c:0,d:12},
+ {n:'バター',a:'ばたー',p:0.6,f:81.0,c:0.2,d:10},
+ {n:'砂糖',a:'さとう',p:0,f:0,c:99.2,d:5},
+ {n:'はちみつ',a:'はちみつ',p:0.3,f:0,c:81.9,d:10}
+];
+var selFood=null;
+function normKana(t){return String(t||'').replace(/[ァ-ヶ]/g,function(ch){return String.fromCharCode(ch.charCodeAt(0)-0x60)}).toLowerCase()}
+function foodCalc(){
+  var g=Number(document.getElementById('food-grams').value)||0;
+  var box=document.getElementById('food-calc');
+  var btn=document.getElementById('food-add');
+  if(!selFood){box.textContent='食材を選んでください';btn.disabled=true;return null}
+  if(g<=0){box.innerHTML='<div class="big">'+esc(selFood.n)+'</div><div class="sub">グラム数を入れてください</div>';btn.disabled=true;return null}
+  var m={name:selFood.n+g+'g',p:r1(selFood.p*g/100),f:r1(selFood.f*g/100),c:r1(selFood.c*g/100)};
+  box.innerHTML='<div class="big">'+esc(selFood.n)+' '+g+'g ・ '+kcal(m)+'kcal</div>'
+    +'<div>P '+m.p+'g / F '+m.f+'g / C '+m.c+'g</div>'
+    +'<div class="sub">100gあたり P '+selFood.p+'g / F '+selFood.f+'g / C '+selFood.c+'g（概算）</div>';
+  btn.disabled=false;
+  return m;
+}
+function renderFoodList(){
+  var q=normKana(document.getElementById('food-search').value.trim());
+  var hits=FOODS.filter(function(fd){return !q||normKana(fd.n+' '+(fd.a||'')).indexOf(q)>=0});
+  var list=document.getElementById('food-list');
+  list.innerHTML=hits.length?hits.map(function(fd){
+    return '<button type="button" data-n="'+esc(fd.n)+'"'+(selFood&&selFood.n===fd.n?' class="sel"':'')+'>'+esc(fd.n)+'</button>';
+  }).join(''):'<div class="food-none">見つかりませんでした。下の手動追加を使ってください。</div>';
+  list.querySelectorAll('button').forEach(function(b){
+    b.onclick=function(){
+      selFood=FOODS.filter(function(fd){return fd.n===b.dataset.n})[0]||null;
+      if(selFood)document.getElementById('food-grams').value=selFood.d;
+      renderFoodList();foodCalc();
+    };
+  });
+}
+document.getElementById('food-search').addEventListener('input',renderFoodList);
+document.getElementById('food-grams').addEventListener('input',foodCalc);
+document.querySelectorAll('#gram-quick button').forEach(function(b){
+  b.onclick=function(){document.getElementById('food-grams').value=b.dataset.g;foodCalc()};
+});
+document.getElementById('food-add').onclick=function(){
+  var m=foodCalc();if(!m)return;
+  addMeal(m);
+};
+['food-search','food-grams'].forEach(function(id){
+  document.getElementById(id).addEventListener('focus',function(){
+    var el=this;setTimeout(function(){el.scrollIntoView({block:'center',behavior:'smooth'})},300);
+  });
+});
+renderFoodList();foodCalc();
+
 renderPfc();
 </script>
 </body>
